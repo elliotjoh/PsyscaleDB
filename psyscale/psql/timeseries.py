@@ -122,6 +122,27 @@ def delete_origin(schema: str, asset_class: str) -> sql.Composed:
     )
 
 
+def delete_series_data(
+    schema: str,
+    table: AssetTable,
+    pkey: int,
+    start: Optional[Timestamp] = None,
+    end: Optional[Timestamp] = None,
+) -> sql.Composed:
+    "Delete data from a series table based on pkey and optional time range."
+    _filters: list[Filter] = [("pkey", "=", pkey)]
+    if start is not None:
+        _filters.append(("dt", ">=", start))
+    if end is not None:
+        _filters.append(("dt", "<", end))
+
+    return sql.SQL("DELETE FROM {schema_name}.{table_name}{filters};").format(
+        schema_name=sql.Identifier(schema),
+        table_name=sql.Identifier(str(table)),
+        filters=where(_filters),
+    )
+
+
 # endregion
 
 

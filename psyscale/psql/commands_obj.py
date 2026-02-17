@@ -125,6 +125,8 @@ OPERATION_MAP: OperationMap = {
     Operation.DELETE: {
         GenericTbls.TABLE: gen.delete,
         SeriesTbls._ORIGIN: ts.delete_origin,
+        SeriesTbls.TICK: ts.delete_series_data,
+        SeriesTbls.RAW_AGGREGATE: ts.delete_series_data,
     },
     Operation.DROP: {
         GenericTbls.SCHEMA: gen.drop_schema,

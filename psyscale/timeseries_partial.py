@@ -171,6 +171,16 @@ class TimeseriesPartialAbstract(PsyscaleCore):
     ): ...
 
     @abstractmethod
+    def remove_series(
+        self,
+        pkey: int,
+        metadata: MetadataInfo,
+        start: Optional[Timestamp] = None,
+        end: Optional[Timestamp] = None,
+        _all: Optional[bool] = False,
+    ): ...
+
+    @abstractmethod
     def refresh_aggregate_metadata(self): ...
 
     # endregion

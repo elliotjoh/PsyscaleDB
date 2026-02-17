@@ -174,6 +174,113 @@ class SeriesDataPartial(TimeseriesPartialAbstract):
 
         self._update_series_data_edit_record(metadata, data, table)
 
+    def remove_series(
+        self,
+        pkey: int,
+        metadata: MetadataInfo,
+        start: Optional[Timestamp] = None,
+        end: Optional[Timestamp] = None,
+        _all: Optional[bool] = False,
+    ):
+        """
+        Remove Series Data from the Database.
+
+        -- PARAMS --
+        - pkey : Int
+            - Primary Key (int) of the Symbol to Remove data for
+        - metadata: MetadataInfo Object
+            - Contains the schema_name & table_name to remove the data from, can be retrieved from
+            calling 'symbol_series_metadata'
+        - start : Optional pandas.Timestamp : Earliest Date of Data to Remove
+        - end : Optional pandas.Timestamp : Latest Date of Data to Remove
+        - _all : Optional bool: if True, removes all data series data associated with symbol
+        """
+        table = metadata.table if metadata.table is not None else AssetTable.from_table_name(metadata.table_name)
+        schema = metadata.schema_name
+
+        if _all:
+            # Remove from all tables associated with this asset class
+            # This ignores the metadata specific table and uses the asset class from it
+            all_tables = self._table_config[Schema(schema)].all_tables(table.asset_class, include_raw=True)
+            target_tables = [t for t in all_tables if t.raw]  # Can only delete from raw tables
+        else:
+            if not table.raw:
+                # If given an aggregate table, find the source raw table
+                table = self._table_config[Schema(schema)].get_aggregation_source(table, rtn_self=True)
+                if not table.raw:
+                     # If still not raw, it means we are trying to delete from a continuous aggregate
+                     # that we can't trace back to a raw table easily or logic is missing.
+                     # But get_aggregation_source should return a raw table if possible or the best source.
+                     # For deletion, we must delete from the raw table.
+                     pass
+
+            target_tables = [table]
+
+        with self._cursor(auto_commit=True) as cursor:
+            for tgt_table in target_tables:
+                if not tgt_table.raw:
+                     log.warning("Cannot delete data from Continuous Aggregate %s directly. Skipping.", tgt_table.table_name)
+                     continue
+
+                tbl_type = SeriesTbls.TICK if tgt_table.period == Timedelta(0) else SeriesTbls.RAW_AGGREGATE
+                log.info("Deleting data for pkey %s from table %s", pkey, tgt_table.table_name)
+                cursor.execute(self[Op.DELETE, tbl_type](schema, tgt_table, pkey, start, end))
+                
+                # Track the alteration for metadata refresh
+                # For deletion, we might want to refresh everything or just the affected range.
+                # Since we are deleting, the range of data *remaining* might be smaller,
+                # or we might have created a hole. Refreshing continuous aggregates will handle this.
+                # We need to create a dummy dataframe-like object or manual metadata update to track this.
+                
+                # Tracking deletion is tricky because _update_series_data_edit_record expects a DataFrame
+                # We can manually inject into _altered_tables_mdata
+                
+                if start is None or end is None:
+                     # If unbounded deletion, we should probably refresh the whole retention period or defaults
+                     # But for now, let's just use the metadata reference if available or large range
+                     # Creating a fake metadata info covering a large range to force refresh
+                     # Use safe bounds approx 300 years from epoch to avoid overflow when adding/subtracting buffer
+                     safe_min = Timestamp("1900-01-01", tz="UTC")
+                     safe_max = Timestamp("2200-01-01", tz="UTC")
+                     
+                     start_refresh = start if start else safe_min
+                     end_refresh = end if end else safe_max
+                else:
+                    start_refresh = start
+                    end_refresh = end
+                
+                # We need to construct a MetadataInfo object to track the change.
+                # Since we don't have the new data bounds, we can't be precise about what remains.
+                # But we know what range was *touched*.
+                
+                # Re-using _update_series_data_edit_record would require creating a fake DF.
+                # Let's just update the internal dicts directly.
+                
+                if not hasattr(self, "_altered_tables"):
+                    self._altered_tables = {}
+                    self._altered_tables_mdata = {}
+
+                if schema not in self._altered_tables:
+                    self._altered_tables[schema] = set()
+                    self._altered_tables_mdata[schema] = {}
+                
+                self._altered_tables[schema].add(tgt_table.table_name)
+                
+                # If we already have a record, expand the range to include this deletion
+                if tgt_table.table_name in self._altered_tables_mdata[schema]:
+                    mdata_record = self._altered_tables_mdata[schema][tgt_table.table_name]
+                    mdata_record.start_date = min(mdata_record.start_date, start_refresh)
+                    mdata_record.end_date = max(mdata_record.end_date, end_refresh)
+                else:
+                    self._altered_tables_mdata[schema][tgt_table.table_name] = MetadataInfo(
+                        pkey,
+                        tgt_table.table_name,
+                        schema,
+                        start_refresh,
+                        end_refresh,
+                        tgt_table
+                    )
+        
     def refresh_aggregate_metadata(self):
         """
         Refresh Continuous Aggregates & the Timeseries Metadata Table based on upserts made.
