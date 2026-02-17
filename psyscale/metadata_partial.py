@@ -92,6 +92,7 @@ class MetadataPartial(TimeseriesPartialAbstract):
         filters: dict[MetadataArgs | str, Any] = {},
         *,
         _all: bool = False,
+        _raw: bool = False,
     ) -> list[MetadataInfo]:
         """
         Return Metadata about the series data stored for a given symbol, by ticker or primary key.
@@ -123,8 +124,10 @@ class MetadataPartial(TimeseriesPartialAbstract):
             return []
 
         if _all:
-            return _fetch_all_metadata(self, pkey)
+            return _fetch_all_metadata(self, pkey, _raw)
         else:
+            if _raw:
+                filters['is_raw_data'] = True
             return _fetch_stored_metadata(self, pkey, filters)
 
     def manually_refresh_aggregate_metadata(self):
@@ -217,7 +220,7 @@ def _fetch_stored_metadata(db: MetadataPartial, pkey: int, filters: dict[Metadat
     return [MetadataInfo(**row) for row in rsp]
 
 
-def _fetch_all_metadata(db: MetadataPartial, pkey: int) -> list[MetadataInfo]:
+def _fetch_all_metadata(db: MetadataPartial, pkey: int, _raw: bool) -> list[MetadataInfo]:
     """
     Fetch MetadataInfo for what is stored *and* what should be stored fpr a given symbol pkey.
 
@@ -231,7 +234,7 @@ def _fetch_all_metadata(db: MetadataPartial, pkey: int) -> list[MetadataInfo]:
     """
 
     _rtn_args = ["asset_class", "store_tick", "store_minute", "store_aggregate"]
-    _filter = ("pkey", "=", pkey)
+    _filter = [("pkey", "=", pkey)]
 
     rsp, _ = db.execute(
         db[Op.SELECT, GenericTbls.TABLE](Schema.SECURITY, AssetTbls.SYMBOLS, _rtn_args, _filter),
@@ -254,9 +257,12 @@ def _fetch_all_metadata(db: MetadataPartial, pkey: int) -> list[MetadataInfo]:
         return []
 
     try:
-        metadata = _fetch_stored_metadata(db, pkey)
+        _filter = {}
+        if _raw:
+            _filter = {'is_raw_data': True}
+        metadata = _fetch_stored_metadata(db, pkey, _filter)
         req_tables = db._table_config[schema].raw_tables(asset_class)
-        metadata.extend(_missing_metadata(pkey, metadata, req_tables, schema))
+        metadata.extend(_missing_metadata(pkey, metadata, req_tables, schema.value))
     except KeyError as e:
         raise KeyError(  # Reraise a more informative error.
             "Ensure configure_timeseries_schema has been run prior to inserting symbol data."
