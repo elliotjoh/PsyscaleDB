@@ -519,4 +519,21 @@ class PsyscaleCore:
 
         return None if len(rsp) == 0 else rsp[0][0]
 
+    def _remove_pkey(self, symbol: str | int) -> bool:
+        pkey = self._get_pkey(symbol)
+        if pkey is None:
+            log.warning("Attempting to remove symbol %s but it does not exist in the database.", symbol)
+            return False
+
+        # Remove symbol from the symbols table
+        response = self.execute(
+            self[Op.DELETE, GenericTbls.TABLE](
+                Schema.SECURITY,
+                AssetTbls.SYMBOLS,
+                filters=("pkey", "=", pkey),
+                cascade=False
+            )
+        )
+
+        return response[1] != None
     # endregion
