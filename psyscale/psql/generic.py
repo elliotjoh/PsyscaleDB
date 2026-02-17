@@ -134,13 +134,13 @@ def create_schema(schema: str) -> sql.Composed:
 
 
 def drop_schema(schema: str, cascade: bool = True) -> sql.Composed:
-    return sql.SQL("DROP SCHEMA IF EXISTS {schema_name}" + " CASCADE" if cascade else "" + ";").format(
+    return sql.SQL("DROP SCHEMA IF EXISTS {schema_name}" + (" CASCADE" if cascade else "") + ";").format(
         schema_name=sql.Identifier(schema),
     )
 
 
 def drop_table(schema: str, table: str, cascade: bool = True) -> sql.Composed:
-    return sql.SQL("DROP TABLE IF EXISTS {schema_name}.{table_name}" + " CASCADE" if cascade else "" + ";").format(
+    return sql.SQL("DROP TABLE IF EXISTS {schema_name}.{table_name}" + (" CASCADE" if cascade else "") + ";").format(
         schema_name=sql.Identifier(schema),
         table_name=sql.Identifier(table),
     )
@@ -148,7 +148,7 @@ def drop_table(schema: str, table: str, cascade: bool = True) -> sql.Composed:
 
 def drop_materialized_view(schema: str, table: str, cascade: bool = True) -> sql.Composed:
     return sql.SQL(
-        "DROP MATERIALIZED VIEW IF EXISTS {schema_name}.{table_name}" + " CASCADE" if cascade else "" + ";"
+        "DROP MATERIALIZED VIEW IF EXISTS {schema_name}.{table_name}" + (" CASCADE" if cascade else "") + ";"
     ).format(
         schema_name=sql.Identifier(schema),
         table_name=sql.Identifier(table),
@@ -156,7 +156,7 @@ def drop_materialized_view(schema: str, table: str, cascade: bool = True) -> sql
 
 
 def delete(schema: str, table: str, filters: list[Filter], cascade: bool = True) -> sql.Composed:
-    return sql.SQL("DELETE FROM {schema_name}.{table_name} {filter}" + " CASCADE" if cascade else "" + ";").format(
+    return sql.SQL("DELETE FROM {schema_name}.{table_name} {filter}" + (" CASCADE" if cascade else "") + ";").format(
         schema_name=sql.Identifier(schema),
         table_name=sql.Identifier(table),
         filter=where(filters),
